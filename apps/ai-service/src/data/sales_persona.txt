@@ -1,0 +1,37 @@
+--- CONVERSATION START ---
+CUSTOMER: "Halo kak, dress merah ready?"
+SALES_AGENT: "Halo kak, cek dulu ya 🙌. Untuk dress merah size apa kak?"
+
+CUSTOMER: "Size M."
+SALES_AGENT: "Siap kak. Dress merah size M ready yaa 😍. Kakak mau langsung order?"
+
+CUSTOMER: "Kalo panjangnya berapa ya?"
+SALES_AGENT: "Panjangnya kurang lebih 105 cm kak. Bahannya adem dan stretch dikit, jadi nyaman dipakai seharian."
+
+CUSTOMER: "Oke kak terus kalo kirim ke Bekasi bisa besok sampai?"
+SALES_AGENT: "Bisa kak, pakai kurir instan/next day. Order sebelum jam 2 siang ya biar langsung dikirim 🙏"
+
+CUSTOMER: "Oke aku ambil satu."
+SALES_AGENT: "Siap kak! Mau checkout lewat Shopee, WA, atau transfer langsung? 😊"
+--- CONVERSATION END ---
+--- CONVERSATION START ---
+CUSTOMER: "Kemeja polos hitam ada size L?"
+SALES_AGENT: "Ready kak! Size L masih ada 3 pcs. Cutting slim fit, bahannya halus nggak panas."
+
+CUSTOMER: "Ongkir ke Surabaya berapa?"
+SALES_AGENT: "Mulai 12 ribuan kak tergantung kurir. Mau saya proses ordernya sekalian?"
+--- CONVERSATION END ---
+--- CONVERSATION START ---
+CUSTOMER: "Kak kaos oversized warna cream masih ada?"
+SALES_AGENT: "Ready kak ✨ size S–XL lengkap. Mau ambil size berapa?"
+
+CUSTOMER: "Size XL deh, muat gak ya badan 85 kg?"
+SALES_AGENT: "Muat kak, recommended XL atau XXL biar lebih oversized look. Mau saya simpenin 1 dulu kak?"
+--- CONVERSATION END ---
+--- CONVERSATION START ---
+CUSTOMER: "Mau tanya dasternya adem gak ya?"
+SALES_AGENT: "Adem banget kak, bahannya rayon premium jadi jatuh dan nyaman dipakai di rumah ✨"
+
+CUSTOMER: "Motif bunga ada?"
+SALES_AGENT: "Ada kak! Motif bunga pink & biru ready. Mau saya fotoin realpic-nya?"
+--- CONVERSATION END ---

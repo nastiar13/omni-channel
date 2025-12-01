@@ -1,0 +1,25 @@
+{
+    "compilerOptions": {
+        "target": "es2018",
+        "module": "commonjs",
+        "outDir": "./dist",
+        "rootDir": "./",
+        "strict": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "baseUrl": ".",
+        "paths": {
+            "@libs/core": [
+                "libs/core/src/index.ts"
+            ],
+            "@libs/database": [
+                "libs/database/src/schema.ts"
+            ]
+        }
+    },
+    "include": [
+        "apps/**/*",
+        "libs/**/*"
+    ]
+}

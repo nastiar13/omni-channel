@@ -1,0 +1,77 @@
+import express from 'express';
+import bodyParser from 'body-parser';
+import { WahaAdapter } from '../../connectors/waha/src/waha.adapter';
+import { RouterService } from '../../message-router/src/router.service';
+import * as dotenv from 'dotenv';
+
+dotenv.config();
+
+const app = express();
+const port = process.env.PORT || 3001;
+
+app.use(bodyParser.json());
+
+const wahaAdapter = new WahaAdapter();
+const routerService = new RouterService();
+
+// Mock Config Store
+const channelConfig = {
+    tenantId: 'tenant_123',
+    channelId: 'channel_wa_1',
+    config: {
+        baseUrl: process.env.WAHA_BASE_URL || 'http://localhost:3000' // Self-referencing for demo purposes if we were sending out
+    }
+};
+
+app.post('/webhook/waha', async (req, res) => {
+    console.log('Received WAHA webhook');
+    try
+    {
+        const unifiedMessage = await wahaAdapter.normalize(req.body, channelConfig);
+
+        if (unifiedMessage)
+        {
+            // Async processing
+            routerService.routeMessage(unifiedMessage).catch(err => console.error('Error routing message:', err));
+            res.status(200).send('OK');
+        } else
+        {
+            console.log('Ignored non-message payload');
+            res.status(200).send('Ignored');
+        }
+    } catch (error)
+    {
+        console.error('Error processing webhook:', error);
+        res.status(500).send('Error');
+    }
+});
+
+// Mock endpoint to receive outgoing messages (simulating WAHA server)
+app.post('/api/sendText', (req, res) => {
+    console.log('>>> MOCK WAHA RECEIVED OUTGOING MESSAGE:', req.body);
+    res.json({ id: 'msg_' + Date.now(), status: 'sent' });
+});
+
+app.post('/api/:session/presence', (req, res) => {
+    console.log(`>>> MOCK WAHA PRESENCE: ${req.body.presence}`);
+    res.json({ success: true });
+});
+
+app.post('/api/startTyping', (req, res) => {
+    console.log(`>>> MOCK WAHA START TYPING: ${req.body.chatId}`);
+    res.json({ success: true });
+});
+
+app.post('/api/stopTyping', (req, res) => {
+    console.log(`>>> MOCK WAHA STOP TYPING: ${req.body.chatId}`);
+    res.json({ success: true });
+});
+
+app.post('/api/:session/chats/:chatId/messages/read', (req, res) => {
+    console.log(`>>> MOCK WAHA READ MESSAGES: ${req.params.chatId}`);
+    res.json({ success: true });
+});
+
+app.listen(port, () => {
+    console.log(`Gateway listening at http://localhost:${port}`);
+});
