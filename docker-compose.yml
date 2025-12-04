@@ -1,28 +1,28 @@
 version: '3.8'
 
 services:
-  gateway:
-    build: .
-    ports:
-      - "3001:3001"
-    environment:
-      - MONGO_URI=mongodb://mongo:27017/omnichannel
-      - REDIS_HOST=redis
-    depends_on:
-      - mongo
-      - redis
-    command: npx ts-node -r tsconfig-paths/register apps/gateway/src/main.ts
+  # gateway:
+  #   build: .
+  #   ports:
+  #     - "3001:3001"
+  #   environment:
+  #     - MONGO_URI=mongodb://mongo:27017/omnichannel
+  #     - REDIS_HOST=redis
+  #   depends_on:
+  #     - mongo
+  #     - redis
+  #   command: npx ts-node -r tsconfig-paths/register apps/gateway/src/main.ts
 
-  frontend:
-    build:
-      context: ./apps/frontend
-      dockerfile: Dockerfile
-    ports:
-      - "3003:3003"
-    environment:
-      - NODE_ENV=production
-    depends_on:
-      - gateway
+  # frontend:
+  #   build:
+  #     context: ./apps/frontend
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "3003:3003"
+  #   environment:
+  #     - NODE_ENV=production
+  #   depends_on:
+  #     - gateway
 
   mongo:
     image: mongo:6

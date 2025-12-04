@@ -4,12 +4,23 @@ import { WahaAdapter } from '../../connectors/waha/src/waha.adapter';
 import { RouterService } from '../../message-router/src/router.service';
 import * as dotenv from 'dotenv';
 
+import { connectDatabase } from '@libs/database';
+import { authRoutes } from './auth/auth.controller';
+import cors from 'cors';
+
 dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 3001;
 
+// Connect to Database
+connectDatabase();
+
+app.use(cors());
 app.use(bodyParser.json());
+app.use('/auth', authRoutes);
+
+
 
 const wahaAdapter = new WahaAdapter();
 const routerService = new RouterService();

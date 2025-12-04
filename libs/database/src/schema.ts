@@ -1,5 +1,49 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import { ChannelType, MessageDirection, MessageType } from '../../core/src/interfaces';
+import { ChannelType, MessageDirection, MessageType } from '@libs/core';
+
+// --- User Schema (Auth) ---
+export interface IUser extends Document {
+    email: string;
+    passwordHash: string;
+    name: string;
+    role: 'admin' | 'agent';
+    tenantId: mongoose.Types.ObjectId;
+    createdAt: Date;
+}
+
+const UserSchema = new Schema({
+    email: { type: String, required: true, unique: true },
+    passwordHash: { type: String, required: true },
+    name: { type: String, required: true },
+    role: { type: String, enum: ['admin', 'agent'], default: 'admin' },
+    tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
+    createdAt: { type: Date, default: Date.now },
+});
+
+export const UserModel = mongoose.model<IUser>('User', UserSchema);
+
+// --- Contact Schema (CRM) ---
+export interface IContact extends Document {
+    tenantId: mongoose.Types.ObjectId;
+    name: string;
+    email?: string;
+    phone?: string;
+    tags: string[];
+    metadata: any;
+    createdAt: Date;
+}
+
+const ContactSchema = new Schema({
+    tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
+    name: { type: String, required: true },
+    email: { type: String },
+    phone: { type: String },
+    tags: [{ type: String }],
+    metadata: { type: Schema.Types.Mixed, default: {} },
+    createdAt: { type: Date, default: Date.now },
+});
+
+export const ContactModel = mongoose.model<IContact>('Contact', ContactSchema);
 
 // --- Tenant Schema ---
 export interface ITenant extends Document {
@@ -44,6 +88,7 @@ export interface IConversation extends Document {
     tenantId: mongoose.Types.ObjectId;
     channelId: mongoose.Types.ObjectId;
     externalId: string; // Chat ID from channel (e.g., phone number)
+    contactId?: mongoose.Types.ObjectId; // Linked CRM Contact
     status: 'active' | 'closed' | 'human_handoff';
     context: any; // AI context/memory
     lastMessageAt: Date;
@@ -53,6 +98,7 @@ const ConversationSchema = new Schema({
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     channelId: { type: Schema.Types.ObjectId, ref: 'Channel', required: true },
     externalId: { type: String, required: true },
+    contactId: { type: Schema.Types.ObjectId, ref: 'Contact' },
     status: { type: String, enum: ['active', 'closed', 'human_handoff'], default: 'active' },
     context: { type: Schema.Types.Mixed, default: {} },
     lastMessageAt: { type: Date, default: Date.now },
@@ -70,6 +116,7 @@ export interface IMessage extends Document {
     externalId: string;
     direction: MessageDirection;
     type: MessageType;
+    status: 'sent' | 'delivered' | 'read' | 'failed';
     content: any;
     rawPayload: any;
     createdAt: Date;
@@ -81,6 +128,7 @@ const MessageSchema = new Schema({
     externalId: { type: String },
     direction: { type: String, enum: Object.values(MessageDirection), required: true },
     type: { type: String, enum: Object.values(MessageType), required: true },
+    status: { type: String, enum: ['sent', 'delivered', 'read', 'failed'], default: 'sent' },
     content: { type: Schema.Types.Mixed, required: true },
     rawPayload: { type: Schema.Types.Mixed },
     createdAt: { type: Date, default: Date.now },

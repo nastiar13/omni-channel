@@ -14,7 +14,7 @@
                 "libs/core/src/index.ts"
             ],
             "@libs/database": [
-                "libs/database/src/schema.ts"
+                "libs/database/src/index.ts"
             ]
         }
     },
