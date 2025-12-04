@@ -64,13 +64,20 @@ export class WahaAdapter implements ChannelAdapter {
     private delay(ms: number, signal?: AbortSignal) {
         return new Promise<void>((resolve, reject) => {
             if (signal?.aborted) return reject(new Error("Aborted"));
-            const timeout = setTimeout(() => resolve(), ms);
+
+            const onAbort = () => {
+                clearTimeout(timeout);
+                reject(new Error("Aborted"));
+            };
+
+            const timeout = setTimeout(() => {
+                if (signal) signal.removeEventListener("abort", onAbort);
+                resolve();
+            }, ms);
+
             if (signal)
             {
-                signal.addEventListener("abort", () => {
-                    clearTimeout(timeout);
-                    reject(new Error("Aborted"));
-                });
+                signal.addEventListener("abort", onAbort);
             }
         });
     }
@@ -79,21 +86,91 @@ export class WahaAdapter implements ChannelAdapter {
         return Math.floor(Math.random() * (max - min + 1)) + min;
     }
 
+    private splitMessage(text: string): string[] {
+        // Split by the [SPLIT] tag
+        if (!text) return [];
+
+        return text.split('[SPLIT]').map(chunk => chunk.trim()).filter(chunk => chunk.length > 0);
+    }
+
+    private presenceState: Map<string, {
+        presenceInterval: NodeJS.Timeout | null;
+        offlineTimeout: NodeJS.Timeout | null;
+    }> = new Map();
+
+    private getPresenceState(session: string) {
+        if (!this.presenceState.has(session))
+        {
+            this.presenceState.set(session, { presenceInterval: null, offlineTimeout: null });
+        }
+        return this.presenceState.get(session)!;
+    }
+
+    private async startPresence(baseUrl: string, session: string) {
+        const state = this.getPresenceState(session);
+
+        this.cancelOffline(session);
+
+        if (!state.presenceInterval)
+        {
+            // Send immediately
+            await this.setPresence(baseUrl, session, 'online');
+
+            // Then every 5 seconds
+            state.presenceInterval = setInterval(() => {
+                this.setPresence(baseUrl, session, 'online').catch(e => console.error("Presence refresh error", e));
+            }, 5000);
+        }
+    }
+
+    private async stopPresence(baseUrl: string, session: string) {
+        const state = this.getPresenceState(session);
+
+        if (state.presenceInterval)
+        {
+            clearInterval(state.presenceInterval);
+            state.presenceInterval = null;
+        }
+
+        await this.setPresence(baseUrl, session, 'offline');
+    }
+
+    private scheduleOffline(baseUrl: string, session: string) {
+        const state = this.getPresenceState(session);
+
+        if (state.offlineTimeout) clearTimeout(state.offlineTimeout);
+
+        state.offlineTimeout = setTimeout(() => {
+            console.log(`⏳ No new messages for 1 minute → going offline for session ${session}`);
+            this.stopPresence(baseUrl, session);
+        }, 60000);
+    }
+
+    private cancelOffline(session: string) {
+        const state = this.getPresenceState(session);
+        if (state.offlineTimeout)
+        {
+            clearTimeout(state.offlineTimeout);
+            state.offlineTimeout = null;
+            console.log(`❌ Offline canceled (new message arrived) for session ${session}`);
+        }
+    }
+
     async sendMessage(message: UnifiedMessage, channelConfig: any, options?: SendMessageOptions): Promise<any> {
         const wahaUrl = channelConfig.config.baseUrl;
         const session = channelConfig.config.session || 'default';
         const chatId = message.conversationId;
-        const text = message.content.text || '';
-        const signal = options?.signal; // We need to extend SendMessageOptions to support signal
+        const fullText = message.content.text || '';
+        const signal = options?.signal;
 
-        console.log("message about to sent: " + text);
+        console.log("message about to sent: " + fullText);
 
         try
         {
             if (signal?.aborted) throw new Error("Aborted");
 
-            // Start Presence
-            await this.setPresence(wahaUrl, session, 'online');
+            // Start Presence & Cancel Offline
+            await this.startPresence(wahaUrl, session);
 
             // Initial delay
             await this.delay(this.rand(1000, 4000), signal);
@@ -104,63 +181,78 @@ export class WahaAdapter implements ChannelAdapter {
             const initialDelay = this.rand(2000, 5000);
             await this.delay(initialDelay, signal);
 
-            let remaining = text.length;
+            // Split message into chunks
+            const chunks = this.splitMessage(fullText);
+            let lastResponse = null;
 
-            while (remaining > 0)
+            for (let i = 0; i < chunks.length; i++)
             {
-                if (signal?.aborted) throw new Error("Aborted");
+                const text = chunks[i];
+                let remaining = text.length;
 
-                // Longer thinking time
-                await this.delay(this.rand(500, 1500), signal);
-
-                // Start typing
-                await this.setTyping(wahaUrl, session, chatId, true);
-
-                // Typing simulation
-                const chunk = this.rand(40, 100);
-                const typingTime = chunk * this.rand(50, 110);
-
-                try
+                while (remaining > 0)
                 {
-                    await this.delay(typingTime, signal);
-                } catch (e)
-                {
+                    if (signal?.aborted) throw new Error("Aborted");
+
+                    // Longer thinking time for first chunk, shorter for subsequent
+                    const thinkTime = i === 0 ? this.rand(500, 1500) : this.rand(200, 800);
+                    await this.delay(thinkTime, signal);
+
+                    // Start typing
+                    await this.setTyping(wahaUrl, session, chatId, true);
+
+                    // Typing simulation
+                    const chunkLen = this.rand(40, 100);
+                    const typingTime = chunkLen * this.rand(50, 110);
+
+                    try
+                    {
+                        await this.delay(typingTime, signal);
+                    } catch (e)
+                    {
+                        await this.setTyping(wahaUrl, session, chatId, false);
+                        throw e;
+                    }
+
+                    // Stop typing
                     await this.setTyping(wahaUrl, session, chatId, false);
-                    throw e;
+
+                    remaining -= chunkLen;
+
+                    // Pause before next typing burst within same message
+                    if (remaining > 0)
+                    {
+                        await this.delay(this.rand(600, 1800), signal);
+                    }
                 }
 
-                // Stop typing
-                await this.setTyping(wahaUrl, session, chatId, false);
+                // Final pause before send
+                await this.delay(this.rand(300, 1200), signal);
 
-                remaining -= chunk;
+                if (signal?.aborted) throw new Error("Aborted");
 
-                // Pause before next burst
-                if (remaining > 0)
+                // Send Message Chunk
+                const payload: any = {
+                    chatId: chatId,
+                    session: session,
+                    text: text,
+                    reply_to: (i === 0 && options?.replyToId) ? options.replyToId : null, // Only reply to first chunk
+                    linkPreview: true
+                };
+
+                lastResponse = await axios.post(`${wahaUrl}/api/sendText`, payload, { headers: WAHA_HEADERS });
+
+                // Pause between messages (chunks)
+                if (i < chunks.length - 1)
                 {
-                    await this.delay(this.rand(600, 1800), signal);
+                    await this.delay(this.rand(1000, 3000), signal);
                 }
             }
 
-            // Final pause
-            await this.delay(this.rand(300, 1200), signal);
+            // Schedule Offline instead of just setting presence
+            this.scheduleOffline(wahaUrl, session);
 
-            if (signal?.aborted) throw new Error("Aborted");
-
-            // Send Message
-            const payload: any = {
-                chatId: chatId,
-                session: session,
-                text: text,
-                reply_to: options?.replyToId || null,
-                linkPreview: true
-            };
-
-            const response = await axios.post(`${wahaUrl}/api/sendText`, payload, { headers: WAHA_HEADERS });
-
-            // Keep online for a bit then schedule offline (simplified)
-            await this.setPresence(wahaUrl, session, 'online');
-
-            return response.data;
+            return lastResponse?.data;
 
         } catch (e: any)
         {
@@ -201,7 +293,7 @@ export class WahaAdapter implements ChannelAdapter {
                 session: session,
                 chatId: chatId
             }, { headers: WAHA_HEADERS });
-            await this.setPresence(baseUrl, session, 'online');
+            // We don't need to set presence here anymore as startPresence handles it
         } catch (e) { console.error("Error reading messages", e); }
     }
 

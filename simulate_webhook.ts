@@ -25,6 +25,13 @@ async function simulate() {
     console.log('Waiting for processing...');
     await new Promise(r => setTimeout(r, 5000));
 
+    // --- Test 3: AI Split Token ---
+    console.log("--- Test 3: AI Split Token ---");
+    // Asking two distinct questions should encourage the AI to split the answer
+    const msg_split = createPayload("Halo kak, dress merah ready? Terus kirim ke Jakarta berapa hari?", "msg_split");
+    await axios.post(webhookUrl, msg_split);
+    console.log("Sent split_request");
+
     console.log('--- Test 2: Interruption ---');
     await axios.post(webhookUrl, createPayload('What is the price?', 'msg_3'));
     console.log('Sent msg_3');

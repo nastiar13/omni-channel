@@ -60,6 +60,8 @@ export class AIService {
             2. Pay attention to how the Salesperson negotiates prices.
             3. Use the same slang/emojis (e.g., "gan", "kak", "bos", "🙏").
             4. If the User asks about a specific product price, look at the HISTORY to see how we usually price it.
+            5. IMPORTANT: If your response is long or contains multiple distinct thoughts, separate them with the tag [SPLIT]. 
+               Example: "Halo kak! [SPLIT] Barang ini ready ya. [SPLIT] Mau pesen berapa?"
 
             === START OF HISTORY (LEARNING MATERIAL) ===
             ${salesHistory}
@@ -89,7 +91,7 @@ export class AIService {
         try
         {
             const model = this.genAI.getGenerativeModel({
-                model: "gemini-2.5-flash",
+                model: "gemini-2.0-flash",
                 systemInstruction: this.systemPrompt
             });
 
