@@ -19,11 +19,14 @@ const port = process.env.PORT || 3001;
 // Connect to Database
 connectDatabase();
 
+import { aiConfigRoutes } from './ai-config/ai-config.controller';
+
 app.use(cors());
 app.use(bodyParser.json());
 app.use('/auth', authRoutes);
 app.use('/channels', channelsRoutes);
 app.use('/inbox', inboxRoutes);
+app.use('/ai-config', aiConfigRoutes);
 
 const wahaAdapter = new WahaAdapter();
 const routerService = new RouterService();

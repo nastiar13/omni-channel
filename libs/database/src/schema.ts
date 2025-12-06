@@ -72,6 +72,7 @@ export interface IChannel extends Document {
     isActive: boolean;
     status: string;
     phoneNumber?: string;
+    aiConfigId?: mongoose.Types.ObjectId; // Linked AI Model
 }
 
 const ChannelSchema = new Schema({
@@ -83,6 +84,7 @@ const ChannelSchema = new Schema({
     isActive: { type: Boolean, default: true },
     status: { type: String, default: 'STOPPED' },
     phoneNumber: { type: String },
+    aiConfigId: { type: Schema.Types.ObjectId, ref: 'AIConfig' },
 });
 
 export const ChannelModel = mongoose.model<IChannel>('Channel', ChannelSchema);
@@ -155,3 +157,34 @@ const MessageSchema = new Schema({
 });
 
 export const MessageModel = mongoose.model<IMessage>('Message', MessageSchema);
+
+// --- AI Config Schema ---
+export interface IAIConfig extends Document {
+    tenantId: mongoose.Types.ObjectId;
+    name: string; // Model Name (e.g., "Sales Bot")
+    persona: string;
+    knowledgeBase: string; // JSON string or text
+    apiKey?: string; // Optional override
+    modelName: string; // e.g. "gemini-2.0-flash"
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const AIConfigSchema = new Schema({
+    tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true }, // Removed unique: true
+    name: { type: String, required: true },
+    persona: { type: String, required: true },
+    knowledgeBase: { type: String, default: '' },
+    apiKey: { type: String },
+    modelName: { type: String, default: 'gemini-2.0-flash' },
+    createdAt: { type: Date, default: Date.now },
+    updatedAt: { type: Date, default: Date.now },
+});
+
+// Update timestamp on save
+AIConfigSchema.pre('save', function (next) {
+    this.updatedAt = new Date();
+    next();
+});
+
+export const AIConfigModel = mongoose.model<IAIConfig>('AIConfig', AIConfigSchema);

@@ -1,5 +1,5 @@
 import { UnifiedMessage, MessageDirection, MessageType } from '@libs/core';
-import { ConversationModel, MessageModel } from '@libs/database';
+import { ChannelRepository } from '@libs/database';
 import { AIService } from '../../ai-service/src/ai.service';
 import { WahaAdapter } from '../../connectors/waha/src/waha.adapter';
 import { InboxService } from '../../gateway/src/inbox/inbox.service';
@@ -36,6 +36,7 @@ export class RouterService {
     private inboxService: InboxService;
     private sessions: Map<string, SessionState>;
     private redisService: RedisService;
+    private channelRepo: ChannelRepository;
     private readonly DEBOUNCE_MS = 2000;
     private readonly HISTORY_TTL = 60 * 60 * 24; // 24 hours
 
@@ -44,6 +45,7 @@ export class RouterService {
         this.wahaAdapter = new WahaAdapter();
         this.inboxService = new InboxService();
         this.redisService = new RedisService();
+        this.channelRepo = new ChannelRepository();
         this.sessions = new Map();
     }
 
@@ -138,13 +140,30 @@ export class RouterService {
             // 2. Call AI Service
             if (signal.aborted) throw new Error("Aborted");
 
+            // Fetch Channel to get assigned AI Model
+            // Optimization: Cache this lookup or populate it earlier
+            const channel = await this.channelRepo.findById(session.currentProcessingMessages[0].channelId);
+
+            if (!channel?.aiConfigId)
+            {
+                console.log(`⚠️ No AI Model assigned to channel ${session.currentProcessingMessages[0].channelId}. Skipping AI.`);
+                return; // Or handle as "no-reply"
+            }
+
             // Create a temporary message object for the AI service
             const tempMessage: UnifiedMessage = {
                 ...session.currentProcessingMessages[0],
-                content: { text: combinedText }
+                content: { text: combinedText },
+                // Pass the AI Config ID via tenantId (hacky but works for now, better to add explicit param)
+                // Actually, let's update generateResponse to accept aiConfigId directly or just pass tenantId and let it find default?
+                // The requirement is to use the SELECTED model.
+                // So we should pass channel.aiConfigId.
             };
 
-            const aiResult = await this.aiService.generateResponse(history, combinedText);
+            // We need to update AIService signature to accept aiConfigId instead of tenantId, 
+            // OR we pass tenantId AND aiConfigId.
+            // Let's pass aiConfigId if available.
+            const aiResult = await this.aiService.generateResponse(history, combinedText, channel.tenantId.toString(), channel.aiConfigId.toString());
 
             // 3. Update History in Redis
             if (signal.aborted) throw new Error("Aborted");

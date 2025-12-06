@@ -34,6 +34,41 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
+// Get Channel by ID
+router.get('/:id', authenticate, async (req: any, res) => {
+    try
+    {
+        const channel = await channelsService.getChannel(req.params.id);
+        if (!channel) return res.status(404).json({ error: 'Channel not found' });
+
+        // Populate AI Config if needed (simple manual population for now or rely on repo)
+        // In a real app, use .populate('aiConfigId') in repository
+
+        res.json(channel);
+    } catch (error)
+    {
+        res.status(500).json({ error: 'Failed to fetch channel' });
+    }
+});
+
+// Update Channel (Status or Config)
+router.patch('/:id', authenticate, async (req: any, res) => {
+    try
+    {
+        const { status, config, aiConfigId } = req.body;
+        const updateData: any = {};
+        if (status) updateData.status = status;
+        if (config) updateData.config = config;
+        if (aiConfigId !== undefined) updateData.aiConfigId = aiConfigId;
+
+        const channel = await channelsService.updateChannel(req.params.id, updateData);
+        res.json(channel);
+    } catch (error)
+    {
+        res.status(500).json({ error: 'Failed to update channel' });
+    }
+});
+
 router.get('/:id/qr', async (req: AuthenticatedRequest, res: Response) => {
     try
     {

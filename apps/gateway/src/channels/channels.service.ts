@@ -1,4 +1,4 @@
-import { ChannelRepository } from '@libs/database';
+import { ChannelRepository, IChannel } from '@libs/database';
 import { ChannelType } from '@libs/core';
 import axios from 'axios';
 
@@ -96,6 +96,10 @@ export class ChannelsService {
         {
             console.error('Failed to sync channel status', error);
         }
+    }
+
+    async updateChannel(id: string, data: Partial<IChannel>) {
+        return this.channelRepository.update(id, data);
     }
 
     async getChannel(id: string) {
