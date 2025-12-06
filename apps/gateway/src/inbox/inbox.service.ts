@@ -151,6 +151,15 @@ export class InboxService {
         return this.messageRepo.findByConversationId(conversationId);
     }
 
+    async getChatHistory(channelId: string, externalConversationId: string, limit: number = 20) {
+        const conversation = await this.conversationRepo.findByExternalId(channelId, externalConversationId);
+        if (!conversation) return [];
+
+        const messages = await this.messageRepo.findByConversationId(conversation._id.toString());
+        // Assuming messages are returned in order, take the last N
+        return messages.slice(-limit);
+    }
+
     async sendMessage(conversationId: string, text: string, tenantId: string) {
         const conversation = await this.conversationRepo.findById(conversationId);
         if (!conversation) throw new Error('Conversation not found');

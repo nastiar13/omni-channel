@@ -32,7 +32,6 @@ const productData = [
 export class AIService {
     private genAI: GoogleGenerativeAI;
     private model: any;
-    private chatSessions: Map<string, any[]>;
     private systemPrompt: string;
 
     constructor() {
@@ -42,7 +41,6 @@ export class AIService {
             console.warn("⚠️ GEMINI_API_KEY is not set!");
         }
         this.genAI = new GoogleGenerativeAI(apiKey);
-        this.chatSessions = new Map();
 
         // Load Persona
         try
@@ -79,15 +77,7 @@ export class AIService {
         }
     }
 
-    getHistory(chatId: string) {
-        return this.chatSessions.get(chatId) || [];
-    }
-
-    setHistory(chatId: string, history: any[]) {
-        this.chatSessions.set(chatId, history);
-    }
-
-    async generateResponse(history: any[], userMessage: string): Promise<{ text: string, newHistory: any[] }> {
+    async generateResponse(history: any[], userMessage: string): Promise<{ text: string }> {
         try
         {
             const model = this.genAI.getGenerativeModel({
@@ -104,13 +94,8 @@ export class AIService {
 
             console.log({ msg });
 
-            const newHistory = await chat.getHistory();
-            // Keep only last 20 messages
-            const trimmedHistory = newHistory.slice(-20);
-
             return {
-                text: msg,
-                newHistory: trimmedHistory
+                text: msg
             };
 
         } catch (error: any)
@@ -118,8 +103,7 @@ export class AIService {
             console.error("Error generating response:", error);
             // Fallback for testing if API fails
             return {
-                text: "Maaf, saya sedang mengalami gangguan koneksi. (Fallback Response)",
-                newHistory: history
+                text: "Maaf, saya sedang mengalami gangguan koneksi. (Fallback Response)"
             };
         }
     }

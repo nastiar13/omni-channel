@@ -3,6 +3,7 @@ import { ConversationModel, MessageModel } from '@libs/database';
 import { AIService } from '../../ai-service/src/ai.service';
 import { WahaAdapter } from '../../connectors/waha/src/waha.adapter';
 import { InboxService } from '../../gateway/src/inbox/inbox.service';
+import { RedisService } from '@libs/queue';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -34,12 +35,15 @@ export class RouterService {
     private wahaAdapter: WahaAdapter;
     private inboxService: InboxService;
     private sessions: Map<string, SessionState>;
+    private redisService: RedisService;
     private readonly DEBOUNCE_MS = 2000;
+    private readonly HISTORY_TTL = 60 * 60 * 24; // 24 hours
 
     constructor() {
         this.aiService = new AIService();
         this.wahaAdapter = new WahaAdapter();
         this.inboxService = new InboxService();
+        this.redisService = new RedisService();
         this.sessions = new Map();
     }
 
@@ -103,9 +107,33 @@ export class RouterService {
 
         try
         {
-            // 1. Get History
-            const history = this.aiService.getHistory(chatId);
-            session.originalHistory = [...history];
+            // 1. Get History (Redis -> DB Fallback)
+            const redisKey = `history:${chatId}`;
+            let history: any[] = [];
+            const cachedHistory = await this.redisService.get(redisKey);
+
+            if (cachedHistory)
+            {
+                history = JSON.parse(cachedHistory);
+                console.log(`🧠 Loaded history from Redis for ${chatId}`);
+            } else
+            {
+                console.log(`💾 Redis miss for ${chatId}, fetching from DB...`);
+                const dbMessages = await this.inboxService.getChatHistory(session.currentProcessingMessages[0].channelId, chatId);
+
+                history = dbMessages.map(msg => ({
+                    role: msg.direction === 'incoming' ? 'user' : 'model',
+                    parts: [{ text: msg.content.text || '' }]
+                }));
+
+                // Cache initial history
+                if (history.length > 0)
+                {
+                    await this.redisService.set(redisKey, JSON.stringify(history), this.HISTORY_TTL);
+                }
+            }
+
+            session.originalHistory = [];
 
             // 2. Call AI Service
             if (signal.aborted) throw new Error("Aborted");
@@ -118,9 +146,17 @@ export class RouterService {
 
             const aiResult = await this.aiService.generateResponse(history, combinedText);
 
-            // 3. Update History
+            // 3. Update History in Redis
             if (signal.aborted) throw new Error("Aborted");
-            this.aiService.setHistory(chatId, aiResult.newHistory);
+
+            // Append new exchange to history
+            const newExchange = [
+                { role: 'user', parts: [{ text: combinedText }] },
+                { role: 'model', parts: [{ text: aiResult.text }] }
+            ];
+            const updatedHistory = [...history, ...newExchange].slice(-20); // Keep last 20
+
+            await this.redisService.set(redisKey, JSON.stringify(updatedHistory), this.HISTORY_TTL);
             session.historyUpdated = true;
 
             // 4. Send Response
@@ -169,7 +205,7 @@ export class RouterService {
                 if (session.historyUpdated)
                 {
                     console.log(`↺ Reverting history for ${chatId}`);
-                    this.aiService.setHistory(chatId, session.originalHistory);
+                    // this.aiService.setHistory(chatId, session.originalHistory); // Removed
                 }
 
                 // Restart immediately
