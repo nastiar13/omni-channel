@@ -9,6 +9,7 @@ export interface AuthenticatedRequest extends Request {
 
 export const authenticate = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
+
     if (!authHeader)
     {
         return res.status(401).json({ message: 'No token provided' });

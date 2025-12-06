@@ -4,8 +4,11 @@ import { WahaAdapter } from '../../connectors/waha/src/waha.adapter';
 import { RouterService } from '../../message-router/src/router.service';
 import * as dotenv from 'dotenv';
 
-import { connectDatabase } from '@libs/database';
+import { connectDatabase, ChannelRepository } from '@libs/database';
 import { authRoutes } from './auth/auth.controller';
+import { channelsRoutes } from './channels/channels.controller';
+import { inboxRoutes } from './inbox/inbox.controller';
+import { InboxService } from './inbox/inbox.service';
 import cors from 'cors';
 
 dotenv.config();
@@ -19,30 +22,48 @@ connectDatabase();
 app.use(cors());
 app.use(bodyParser.json());
 app.use('/auth', authRoutes);
-
-
+app.use('/channels', channelsRoutes);
+app.use('/inbox', inboxRoutes);
 
 const wahaAdapter = new WahaAdapter();
 const routerService = new RouterService();
-
-// Mock Config Store
-const channelConfig = {
-    tenantId: 'tenant_123',
-    channelId: 'channel_wa_1',
-    config: {
-        baseUrl: process.env.WAHA_BASE_URL || 'http://localhost:3000' // Self-referencing for demo purposes if we were sending out
-    }
-};
+const inboxService = new InboxService();
+const channelRepo = new ChannelRepository();
 
 app.post('/webhook/waha', async (req, res) => {
     console.log('Received WAHA webhook');
     try
     {
+        const sessionName = req.body.session;
+        if (!sessionName)
+        {
+            console.log('Ignored webhook without session');
+            return res.status(200).send('Ignored');
+        }
+
+        const channel = await channelRepo.findByName(sessionName);
+        if (!channel)
+        {
+            console.log(`Ignored webhook for unknown session: ${sessionName}`);
+            return res.status(200).send('Ignored');
+        }
+
+        const channelConfig = {
+            tenantId: channel.tenantId.toString(),
+            channelId: channel._id.toString(),
+            config: {
+                baseUrl: process.env.WAHA_URL || 'http://localhost:3000'
+            }
+        };
+
         const unifiedMessage = await wahaAdapter.normalize(req.body, channelConfig);
 
         if (unifiedMessage)
         {
-            // Async processing
+            // Save to Inbox
+            await inboxService.handleIncomingMessage(unifiedMessage);
+
+            // Async processing (AI)
             routerService.routeMessage(unifiedMessage).catch(err => console.error('Error routing message:', err));
             res.status(200).send('OK');
         } else

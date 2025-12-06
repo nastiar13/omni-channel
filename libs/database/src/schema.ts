@@ -70,6 +70,8 @@ export interface IChannel extends Document {
     credentials: any; // Encrypted credentials (token, secret, etc.)
     config: any; // Webhook URL, settings
     isActive: boolean;
+    status: string;
+    phoneNumber?: string;
 }
 
 const ChannelSchema = new Schema({
@@ -79,6 +81,8 @@ const ChannelSchema = new Schema({
     credentials: { type: Schema.Types.Mixed, required: true }, // Should be encrypted in real app
     config: { type: Schema.Types.Mixed, default: {} },
     isActive: { type: Boolean, default: true },
+    status: { type: String, default: 'STOPPED' },
+    phoneNumber: { type: String },
 });
 
 export const ChannelModel = mongoose.model<IChannel>('Channel', ChannelSchema);
@@ -89,9 +93,16 @@ export interface IConversation extends Document {
     channelId: mongoose.Types.ObjectId;
     externalId: string; // Chat ID from channel (e.g., phone number)
     contactId?: mongoose.Types.ObjectId; // Linked CRM Contact
+    contact?: {
+        id: string;
+        name: string;
+        avatar?: string;
+    };
     status: 'active' | 'closed' | 'human_handoff';
     context: any; // AI context/memory
+    lastMessage?: string;
     lastMessageAt: Date;
+    unreadCount?: number;
 }
 
 const ConversationSchema = new Schema({
@@ -99,9 +110,12 @@ const ConversationSchema = new Schema({
     channelId: { type: Schema.Types.ObjectId, ref: 'Channel', required: true },
     externalId: { type: String, required: true },
     contactId: { type: Schema.Types.ObjectId, ref: 'Contact' },
+    contact: { type: Schema.Types.Mixed },
     status: { type: String, enum: ['active', 'closed', 'human_handoff'], default: 'active' },
     context: { type: Schema.Types.Mixed, default: {} },
+    lastMessage: { type: String },
     lastMessageAt: { type: Date, default: Date.now },
+    unreadCount: { type: Number, default: 0 },
 });
 
 // Compound index for unique conversation per channel
@@ -118,6 +132,11 @@ export interface IMessage extends Document {
     type: MessageType;
     status: 'sent' | 'delivered' | 'read' | 'failed';
     content: any;
+    sender: {
+        id: string;
+        name?: string;
+        avatar?: string;
+    };
     rawPayload: any;
     createdAt: Date;
 }
@@ -130,6 +149,7 @@ const MessageSchema = new Schema({
     type: { type: String, enum: Object.values(MessageType), required: true },
     status: { type: String, enum: ['sent', 'delivered', 'read', 'failed'], default: 'sent' },
     content: { type: Schema.Types.Mixed, required: true },
+    sender: { type: Schema.Types.Mixed },
     rawPayload: { type: Schema.Types.Mixed },
     createdAt: { type: Date, default: Date.now },
 });

@@ -48,7 +48,7 @@ export class WahaAdapter implements ChannelAdapter {
             tenantId: channelConfig.tenantId,
             channelId: channelConfig.channelId,
             channelType: ChannelType.WHATSAPP,
-            direction: MessageDirection.INCOMING,
+            direction: msg.fromMe ? MessageDirection.OUTGOING : MessageDirection.INCOMING,
             type: type,
             content: content,
             sender: {
@@ -302,5 +302,34 @@ export class WahaAdapter implements ChannelAdapter {
         // Implement HMAC validation if WAHA supports it/is configured
         // For now, return true
         return true;
+    }
+
+    async getChats(channelConfig: any): Promise<any[]> {
+        const wahaUrl = channelConfig.config.baseUrl;
+        const session = channelConfig.config.session || 'default';
+
+        try
+        {
+            const response = await axios.get(`${wahaUrl}/api/${session}/chats`, { headers: WAHA_HEADERS });
+            return response.data;
+        } catch (e: any)
+        {
+            console.error("Error fetching chats from WAHA:", e.response?.data || e);
+            return [];
+        }
+    }
+    async getChatMessages(channelConfig: any, chatId: string, limit: number = 50): Promise<any[]> {
+        const wahaUrl = channelConfig.config.baseUrl;
+        const session = channelConfig.config.session || 'default';
+
+        try
+        {
+            const response = await axios.get(`${wahaUrl}/api/${session}/chats/${chatId}/messages?limit=${limit}`, { headers: WAHA_HEADERS });
+            return response.data;
+        } catch (e: any)
+        {
+            console.error(`Error fetching messages for chat ${chatId} from WAHA:`, e.response?.data || e);
+            return [];
+        }
     }
 }

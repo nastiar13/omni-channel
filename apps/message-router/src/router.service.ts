@@ -2,6 +2,7 @@ import { UnifiedMessage, MessageDirection, MessageType } from '@libs/core';
 import { ConversationModel, MessageModel } from '@libs/database';
 import { AIService } from '../../ai-service/src/ai.service';
 import { WahaAdapter } from '../../connectors/waha/src/waha.adapter';
+import { InboxService } from '../../gateway/src/inbox/inbox.service';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -31,12 +32,14 @@ class SessionState {
 export class RouterService {
     private aiService: AIService;
     private wahaAdapter: WahaAdapter;
+    private inboxService: InboxService;
     private sessions: Map<string, SessionState>;
     private readonly DEBOUNCE_MS = 2000;
 
     constructor() {
         this.aiService = new AIService();
         this.wahaAdapter = new WahaAdapter();
+        this.inboxService = new InboxService();
         this.sessions = new Map();
     }
 
@@ -141,7 +144,12 @@ export class RouterService {
                         config: { baseUrl: process.env.WAHA_BASE_URL || 'http://localhost:3000' }, // Should be config from DB
                         tenantId: tempMessage.tenantId
                     };
+
+                    // Send to user first
                     await this.wahaAdapter.sendMessage(outgoingMessage, config, { signal });
+
+                    // Save to DB
+                    await this.inboxService.saveOutgoingMessage(outgoingMessage);
                 }
             }
 
