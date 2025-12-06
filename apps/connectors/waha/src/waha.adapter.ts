@@ -240,6 +240,9 @@ export class WahaAdapter implements ChannelAdapter {
                     linkPreview: true
                 };
 
+                console.log({ sentTextPayload: payload });
+
+
                 lastResponse = await axios.post(`${wahaUrl}/api/sendText`, payload, { headers: WAHA_HEADERS });
 
                 // Pause between messages (chunks)
@@ -330,6 +333,30 @@ export class WahaAdapter implements ChannelAdapter {
         {
             console.error(`Error fetching messages for chat ${chatId} from WAHA:`, e.response?.data || e);
             return [];
+        }
+    }
+
+    async sendInstantMessage(message: UnifiedMessage, channelConfig: any): Promise<any> {
+        const wahaUrl = channelConfig.config.baseUrl;
+        const session = channelConfig.config.session || 'default';
+        const chatId = message.conversationId;
+        const text = message.content.text || '';
+
+        const payload: any = {
+            chatId: chatId,
+            session: session,
+            text: text,
+            linkPreview: true
+        };
+
+        try
+        {
+            const response = await axios.post(`${wahaUrl}/api/sendText`, payload, { headers: WAHA_HEADERS });
+            return response.data;
+        } catch (e: any)
+        {
+            console.error("❌ Error sending instant WA message:", e.response?.data || e);
+            throw e;
         }
     }
 }

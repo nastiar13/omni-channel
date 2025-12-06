@@ -15,6 +15,9 @@
             ],
             "@libs/database": [
                 "libs/database/src/index.ts"
+            ],
+            "@libs/queue": [
+                "libs/queue/src/index.ts"
             ]
         }
     },

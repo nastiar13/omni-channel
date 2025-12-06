@@ -1,4 +1,5 @@
 import { ConversationRepository, MessageRepository, ChannelRepository, ContactRepository } from '@libs/database';
+import { QueueService } from '@libs/queue';
 import { UnifiedMessage, MessageDirection, MessageType } from '@libs/core';
 import { WahaAdapter } from '../../../connectors/waha/src/waha.adapter';
 import axios from 'axios';
@@ -201,7 +202,7 @@ export class InboxService {
             tenantId: tenantId
         };
 
-        await this.wahaAdapter.sendMessage(message, adapterConfig);
+        await this.wahaAdapter.sendInstantMessage(message, adapterConfig);
 
         return message;
     }
@@ -218,133 +219,15 @@ export class InboxService {
             tenantId: tenantId
         };
 
-        const chats = await this.wahaAdapter.getChats(adapterConfig);
-        console.log(`Syncing ${chats.length} chats for channel ${channelId}`);
-        console.log('Sample chat:', JSON.stringify(chats[0], null, 2));
+        // Offload to queue
+        const queueService = new QueueService(); // In a real app, this should be injected
+        await queueService.addJob('sync-conversations', 'sync', {
+            channelId,
+            tenantId,
+            adapterConfig
+        });
 
-        for (const chat of chats)
-        {
-            // WAHA chat object structure based on logs: 
-            // { "id": "6285712005009@s.whatsapp.net", "conversationTimestamp": 1764956799 }
-
-            const chatId = typeof chat.id === 'string' ? chat.id : (chat.id._serialized || chat.id.user);
-            const contactId = chatId.split('@')[0];
-            const contactName = chat.name || chat.pushname || contactId;
-            const timestamp = chat.conversationTimestamp || chat.timestamp || Date.now() / 1000;
-
-            // 1. Find or Create Contact
-            let contact = await this.contactRepo.findByPhone(tenantId, contactId);
-            if (!contact)
-            {
-                contact = await this.contactRepo.create({
-                    tenantId: tenantId as any,
-                    name: contactName,
-                    phone: contactId,
-                    metadata: { avatar: chat.picture || null }
-                });
-            }
-
-            // 2. Find or Create Conversation
-            const normalizedChatId = chatId.split('@')[0];
-
-            // Try to find by Contact ID first
-            let conversation = await this.conversationRepo.findByContactId(channelId, contact._id.toString());
-
-            if (!conversation)
-            {
-                conversation = await this.conversationRepo.findByExternalId(channelId, normalizedChatId);
-            }
-
-            if (!conversation)
-            {
-                await this.conversationRepo.create({
-                    tenantId: tenantId as any,
-                    channelId: channelId as any,
-                    externalId: normalizedChatId,
-                    contactId: contact._id as any,
-                    contact: {
-                        id: contact._id.toString(),
-                        name: contact.name,
-                        avatar: chat.picture || null
-                    },
-                    lastMessage: 'Synced', // We might need to fetch last message separately if not in chat obj
-                    lastMessageAt: new Date(timestamp * 1000),
-                    unreadCount: chat.unreadCount || 0,
-                    status: 'active'
-                });
-            } else
-            {
-                // Update existing conversation with latest info
-                await this.conversationRepo.update(conversation._id.toString(), {
-                    contactId: contact._id as any,
-                    contact: {
-                        id: contact._id.toString(),
-                        name: contact.name,
-                        avatar: chat.picture || null
-                    },
-                    unreadCount: chat.unreadCount || 0,
-                    lastMessageAt: new Date(timestamp * 1000)
-                });
-            }
-
-            // 3. Sync Messages
-            try
-            {
-                const messages = await this.wahaAdapter.getChatMessages(adapterConfig, chatId, 50); // Fetch last 50 messages
-                console.log(`Fetched ${messages.length} messages for chat ${chatId}`);
-
-                for (const msg of messages)
-                {
-                    // Normalize message
-                    const normalizedMsg = await this.wahaAdapter.normalize({ event: 'message', payload: msg }, { tenantId, channelId });
-
-                    if (normalizedMsg && conversation)
-                    {
-                        // Check if message already exists
-                        const existingMessage = await this.messageRepo.findByExternalId(normalizedMsg.externalId);
-                        if (!existingMessage)
-                        {
-                            await this.messageRepo.create({
-                                tenantId: tenantId as any,
-                                conversationId: conversation._id as any,
-                                externalId: normalizedMsg.externalId,
-                                direction: normalizedMsg.direction,
-                                type: normalizedMsg.type,
-                                content: normalizedMsg.content,
-                                sender: {
-                                    id: normalizedMsg.sender.id.split('@')[0], // Normalize sender ID
-                                    name: normalizedMsg.sender.name,
-                                    avatar: contact.metadata?.avatar
-                                },
-                                createdAt: normalizedMsg.timestamp,
-                                status: 'read', // Assume synced messages are read/delivered
-                                rawPayload: msg
-                            });
-                        }
-                    }
-                }
-
-                // Update last message from the latest synced message if available
-                if (messages.length > 0 && conversation)
-                {
-                    const lastMsg = messages[messages.length - 1];
-                    const normalizedLastMsg = await this.wahaAdapter.normalize({ event: 'message', payload: lastMsg }, { tenantId, channelId });
-
-                    if (normalizedLastMsg)
-                    {
-                        await this.conversationRepo.update(conversation._id.toString(), {
-                            lastMessage: normalizedLastMsg.content.text || (normalizedLastMsg.type === 'image' ? 'Image' : 'Media'),
-                            lastMessageAt: normalizedLastMsg.timestamp
-                        });
-                    }
-                }
-
-            } catch (error)
-            {
-                console.error(`Failed to sync messages for chat ${chatId}`, error);
-            }
-        }
-
-        return { synced: chats.length };
+        console.log(`Queued sync job for channel ${channelId}`);
+        return { status: 'queued' };
     }
 }

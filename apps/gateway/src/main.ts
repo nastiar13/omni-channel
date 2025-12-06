@@ -30,6 +30,11 @@ const routerService = new RouterService();
 const inboxService = new InboxService();
 const channelRepo = new ChannelRepository();
 
+// Start Workers
+import { SyncWorker } from './inbox/sync.worker';
+const syncWorker = new SyncWorker();
+syncWorker.start();
+
 app.post('/webhook/waha', async (req, res) => {
     console.log('Received WAHA webhook');
     try
