@@ -28,9 +28,27 @@ export class KnowledgeBaseService {
                 }
             }]);
             return true;
+
         } catch (error)
         {
             console.error("Error adding document to knowledge base:", error);
+            return false;
+        }
+    }
+
+    async clearSource(sourceId: string) {
+        try
+        {
+            await this.qdrant.deletePoints({
+                must: [
+                    { key: "sourceId", match: { value: sourceId } }
+                ]
+            });
+            console.log(`Cleared source: ${sourceId}`);
+            return true;
+        } catch (error)
+        {
+            console.error(`Error clearing source ${sourceId}:`, error);
             return false;
         }
     }

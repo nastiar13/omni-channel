@@ -50,4 +50,10 @@ export class QdrantService {
             with_payload: true,
         });
     }
+
+    async deletePoints(filter: any) {
+        return this.client.delete(this.collectionName, {
+            filter
+        });
+    }
 }

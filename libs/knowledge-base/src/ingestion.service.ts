@@ -14,6 +14,9 @@ export class IngestionService {
     async ingestSource(source: any) {
         console.log(`Ingesting source: ${source.name} (${source.type})`);
 
+        // Clear existing vectors for this source
+        await this.kbService.clearSource(source._id);
+
         let content = "";
 
         if (source.type === 'TEXT')

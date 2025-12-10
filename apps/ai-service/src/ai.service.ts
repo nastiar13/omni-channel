@@ -70,8 +70,11 @@ export class AIService {
                 ${contextString}
 
                 INSTRUCTIONS:
-                If your response is long or contains multiple distinct thoughts, separate them with the tag [SPLIT]. This helps send the message in multiple bubbles.
-                Use the RETRIEVED CONTEXT to answer the user's question if applicable.
+                1. If your response is long or contains multiple distinct thoughts, separate them with the tag [SPLIT]. This helps send the message in multiple bubbles.
+                2. Use the RETRIEVED CONTEXT to answer the user's question.
+                3. **IMPORTANT**: Do NOT list raw product codes (e.g., A001, B002) or internal IDs unless the user specifically asks for them.
+                4. Instead of dumping lists, summarize the available products naturally (e.g., "We have T-shirts, Shirts, and Hoodies").
+                5. Be helpful, friendly, and conversational.
                 
                 Now, reply to the new message using this persona.
                 `;
@@ -87,7 +90,7 @@ export class AIService {
             });
 
             // Handling Gemma 3 with new SDK
-            if (modelName === 'gemma-3-27b-it')
+            if (['gemma-3-27b-it', 'gemini-1.5-flash-latest', 'gemini-1.5-pro-latest'].includes(modelName))
             {
                 try
                 {
@@ -104,7 +107,6 @@ export class AIService {
                     // Start with simple generateContent context window approach:
 
                     const contents = [
-                        { role: 'user', parts: [{ text: systemPrompt }] }, // Prepend system prompt to history
                         ...history.map(h => ({
                             role: h.role,
                             parts: h.parts
@@ -112,11 +114,19 @@ export class AIService {
                         { role: 'user', parts: [{ text: userMessage }] }
                     ];
 
+                    const pager = await this.googleGenAI.models.list();
+
+                    for await (const model of pager)
+                    {
+                        console.log(model.name, model.supportedActions);
+                    }
+
+
                     const response = await this.googleGenAI.models.generateContent({
                         model: modelName,
                         contents: contents,
                         config: {
-                            temperature: 0.7,
+                            temperature: 0.5,
                         }
                     });
 
