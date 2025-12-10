@@ -18,11 +18,15 @@
             ],
             "@libs/queue": [
                 "libs/queue/src/index.ts"
+            ],
+            "@libs/knowledge-base": [
+                "libs/knowledge-base/src/index.ts"
             ]
         }
     },
     "include": [
         "apps/**/*",
-        "libs/**/*"
+        "libs/**/*",
+        "verify-kb.ts"
     ]
 }

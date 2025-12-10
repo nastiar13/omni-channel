@@ -20,6 +20,7 @@ const port = process.env.PORT || 3001;
 connectDatabase();
 
 import { aiConfigRoutes } from './ai-config/ai-config.controller';
+import { knowledgeBaseRoutes } from './knowledge-base/knowledge-base.controller';
 
 app.use(cors());
 app.use(bodyParser.json());
@@ -27,6 +28,7 @@ app.use('/auth', authRoutes);
 app.use('/channels', channelsRoutes);
 app.use('/inbox', inboxRoutes);
 app.use('/ai-config', aiConfigRoutes);
+app.use('/knowledge-base', knowledgeBaseRoutes);
 
 const wahaAdapter = new WahaAdapter();
 const routerService = new RouterService();

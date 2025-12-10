@@ -7,4 +7,4 @@ export * from './repositories/message.repository';
 export * from './repositories/user.repository';
 export * from './repositories/contact.repository';
 export * from './repositories/ai_config.repository';
-
+export * from './models/knowledge-source.model';

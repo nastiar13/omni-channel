@@ -1,6 +1,8 @@
 import { UnifiedMessage } from '@libs/core';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import * as dotenv from 'dotenv';
+import { KnowledgeBaseService } from '@libs/knowledge-base';
 
 dotenv.config();
 
@@ -8,8 +10,10 @@ import { AIConfigRepository } from '@libs/database';
 
 export class AIService {
     private genAI: GoogleGenerativeAI;
+    private googleGenAI: GoogleGenAI;
     private model: any;
     private aiConfigRepo: AIConfigRepository;
+    private knowledgeBaseService: KnowledgeBaseService;
 
     constructor() {
         const apiKey = process.env.GEMINI_API_KEY || '';
@@ -18,7 +22,9 @@ export class AIService {
             console.warn("⚠️ GEMINI_API_KEY is not set!");
         }
         this.genAI = new GoogleGenerativeAI(apiKey);
+        this.googleGenAI = new GoogleGenAI({ apiKey });
         this.aiConfigRepo = new AIConfigRepository();
+        this.knowledgeBaseService = new KnowledgeBaseService();
     }
 
     async generateResponse(history: any[], userMessage: string, tenantId: string, aiConfigId?: string): Promise<{ text: string }> {
@@ -34,6 +40,22 @@ export class AIService {
                 config = await this.aiConfigRepo.findByTenantId(tenantId);
             }
 
+            // RAG Retrieval
+            let contextString = "";
+            try
+            {
+                const relevantContext = await this.knowledgeBaseService.retrieveContext(userMessage);
+                contextString = relevantContext.join('\n\n');
+                console.log({
+                    relevantContext,
+                    contextString
+                });
+
+            } catch (err)
+            {
+                console.error("Failed to retrieve context:", err);
+            }
+
             let systemPrompt = "You are a helpful assistant.";
             if (config)
             {
@@ -41,18 +63,77 @@ export class AIService {
                 ROLE:
                 ${config.persona}
 
-                KNOWLEDGE BASE: 
+                KNOWLEDGE BASE (General): 
                 ${config.knowledgeBase}
+
+                RETRIEVED CONTEXT (Relevant to current query):
+                ${contextString}
 
                 INSTRUCTIONS:
                 If your response is long or contains multiple distinct thoughts, separate them with the tag [SPLIT]. This helps send the message in multiple bubbles.
-
+                Use the RETRIEVED CONTEXT to answer the user's question if applicable.
+                
                 Now, reply to the new message using this persona.
                 `;
             }
 
+            const modelName = config?.modelName || "gemini-2.5-flash-lite";
+
+            console.log("DEBUG AI SERVICE:", {
+                modelName,
+                persona: config?.persona,
+                kbLength: config?.knowledgeBase?.length,
+                contextLength: contextString.length
+            });
+
+            // Handling Gemma 3 with new SDK
+            if (modelName === 'gemma-3-27b-it')
+            {
+                try
+                {
+                    // Convert history format if needed (Gemma 3 might need strictly 'user'/'model')
+                    // Standard V1beta history: { role: 'user'|'model', parts: [{ text: '...' }] }
+                    // New SDK V2/V1beta usually accepts similar or simplified content.
+                    // IMPORTANT: System prompt in new SDK can be prepended or passed in config.
+                    // For simple chat completion:
+
+                    // Construct full prompt with history manually if needed, 
+                    // OR use chats.create if supported. The user snippet used `generateContent`.
+                    // Let's assume stateless `generateContent` for now or try to use `chats`.
+                    // Checking documentation for @google/genai...
+                    // Start with simple generateContent context window approach:
+
+                    const contents = [
+                        { role: 'user', parts: [{ text: systemPrompt }] }, // Prepend system prompt to history
+                        ...history.map(h => ({
+                            role: h.role,
+                            parts: h.parts
+                        })),
+                        { role: 'user', parts: [{ text: userMessage }] }
+                    ];
+
+                    const response = await this.googleGenAI.models.generateContent({
+                        model: modelName,
+                        contents: contents,
+                        config: {
+                            temperature: 0.7,
+                        }
+                    });
+
+                    const msg = response?.text || "";
+                    console.log({ msg });
+                    return { text: msg };
+
+                } catch (err: any)
+                {
+                    console.error("Error using Gemma 3 SDK:", err);
+                    throw err;
+                }
+            }
+
+            // Existing Logic for Gemini Models
             const model = this.genAI.getGenerativeModel({
-                model: "gemini-2.5-flash",
+                model: modelName,
                 systemInstruction: systemPrompt
             });
 
@@ -73,7 +154,7 @@ export class AIService {
         {
             console.error("Error generating response:", error);
             return {
-                text: "Maaf, saya sedang mengalami gangguan koneksi. (Fallback Response)"
+                text: "Maaf, mohon ditunggu sebentar ya"
             };
         }
     }
