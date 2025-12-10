@@ -85,22 +85,27 @@ export class InboxService {
         }
 
         // 3. Create Message
-        await this.messageRepo.create({
-            tenantId: message.tenantId as any,
-            conversationId: conversation._id as any,
-            externalId: message.externalId,
-            direction: message.direction,
-            type: message.type,
-            content: message.content,
-            sender: {
-                id: contactPhone, // Use normalized ID for sender
-                name: message.sender.name || contact.name,
-                avatar: message.sender.avatarUrl
-            },
-            createdAt: message.timestamp,
-            status: 'delivered',
-            rawPayload: message.rawPayload
-        });
+        // Check if message already exists (deduplication)
+        const existingMessage = await this.messageRepo.findByExternalId(message.externalId);
+        if (!existingMessage)
+        {
+            await this.messageRepo.create({
+                tenantId: message.tenantId as any,
+                conversationId: conversation._id as any,
+                externalId: message.externalId,
+                direction: message.direction,
+                type: message.type,
+                content: message.content,
+                sender: {
+                    id: contactPhone, // Use normalized ID for sender
+                    name: message.sender.name || contact.name,
+                    avatar: message.sender.avatarUrl
+                },
+                createdAt: message.timestamp,
+                status: 'delivered',
+                rawPayload: message.rawPayload
+            });
+        }
     }
 
     async saveOutgoingMessage(message: UnifiedMessage) {
@@ -116,22 +121,26 @@ export class InboxService {
         }
 
         // 2. Create Message
-        await this.messageRepo.create({
-            tenantId: message.tenantId as any,
-            conversationId: conversation._id as any,
-            externalId: message.externalId,
-            direction: message.direction,
-            type: message.type,
-            content: message.content,
-            sender: {
-                id: message.sender.id,
-                name: message.sender.name,
-                avatar: message.sender.avatarUrl
-            },
-            createdAt: message.timestamp,
-            status: 'sent',
-            rawPayload: message.rawPayload
-        });
+        const existingMessage = await this.messageRepo.findByExternalId(message.externalId);
+        if (!existingMessage)
+        {
+            await this.messageRepo.create({
+                tenantId: message.tenantId as any,
+                conversationId: conversation._id as any,
+                externalId: message.externalId,
+                direction: message.direction,
+                type: message.type,
+                content: message.content,
+                sender: {
+                    id: message.sender.id,
+                    name: message.sender.name,
+                    avatar: message.sender.avatarUrl
+                },
+                createdAt: message.timestamp,
+                status: 'sent',
+                rawPayload: message.rawPayload
+            });
+        }
 
         // 3. Update Conversation (No unread count increment)
         await this.conversationRepo.update(conversation._id.toString(), {
@@ -142,12 +151,72 @@ export class InboxService {
 
     async getConversations(tenantId: string) {
         const conversations = await this.conversationRepo.findByTenantId(tenantId);
-        // Enrich with channel info if needed, but for now return as is
-        // We might want to populate channel details
-        return conversations;
+        const channels = await this.channelRepo.findByTenantId(tenantId);
+        const activeChannelIds = new Set(channels.filter(c => c.isActive).map(c => c._id.toString()));
+
+        // Group by Contact ID
+        const contactGroups = new Map<string, typeof conversations>();
+
+        for (const conv of conversations)
+        {
+            if (!conv.contactId) continue; // Skip if no contact linked
+            const contactId = conv.contactId.toString();
+            if (!contactGroups.has(contactId))
+            {
+                contactGroups.set(contactId, []);
+            }
+            contactGroups.get(contactId)?.push(conv);
+        }
+
+        const result = [];
+
+        for (const [contactId, group] of contactGroups)
+        {
+            // Sort by last message (descending)
+            group.sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+
+            // 1. Try to find one linked to an active channel
+            const activeConv = group.find(c => activeChannelIds.has(c.channelId.toString()));
+
+            if (activeConv)
+            {
+                result.push(activeConv);
+            } else
+            {
+                // 2. If no active channel, just take the most recent one
+                result.push(group[0]);
+            }
+        }
+
+        // Also include conversations without contactId (if any)
+        const noContactConvs = conversations.filter(c => !c.contactId);
+        result.push(...noContactConvs);
+
+        // Final sort by last message
+        return result.sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
     }
 
     async getMessages(conversationId: string) {
+        const conversation = await this.conversationRepo.findById(conversationId);
+        if (!conversation) return [];
+
+        if (conversation.contactId)
+        {
+            // If linked to a contact, fetch messages from all conversations linked to this contact
+            const allConversations = await this.conversationRepo.findAllByContactId(conversation.contactId.toString());
+            const allConversationIds = allConversations.map(c => c._id.toString());
+
+            // If only one conversation, just return its messages (optimization)
+            if (allConversationIds.length === 1)
+            {
+                return this.messageRepo.findByConversationId(conversationId);
+            } else
+            {
+                return this.messageRepo.findByConversationIds(allConversationIds);
+            }
+        }
+
+        // Fallback for unlinked conversations
         return this.messageRepo.findByConversationId(conversationId);
     }
 
@@ -183,7 +252,7 @@ export class InboxService {
         };
 
         // Save to DB
-        await this.messageRepo.create({
+        const savedMessage = await this.messageRepo.create({
             tenantId: tenantId as any,
             conversationId: conversationId as any,
             externalId: message.externalId,
@@ -211,7 +280,16 @@ export class InboxService {
             tenantId: tenantId
         };
 
-        await this.wahaAdapter.sendInstantMessage(message, adapterConfig);
+        const response = await this.wahaAdapter.sendInstantMessage(message, adapterConfig);
+
+        if (response && response.key && response.key.id)
+        {
+            await this.messageRepo.update(savedMessage._id.toString(), {
+                externalId: response.key.id,
+                rawPayload: response
+            });
+            message.externalId = response.key.id;
+        }
 
         return message;
     }
@@ -238,5 +316,29 @@ export class InboxService {
 
         console.log(`Queued sync job for channel ${channelId}`);
         return { status: 'queued' };
+    }
+
+    async markAsRead(conversationId: string, tenantId: string) {
+        const conversation = await this.conversationRepo.findById(conversationId);
+        if (!conversation) throw new Error('Conversation not found');
+
+        // Update DB
+        await this.conversationRepo.update(conversationId, { unreadCount: 0 });
+
+        // Call WAHA to mark as read
+        const channel = await this.channelRepo.findById(conversation.channelId.toString());
+        if (channel && channel.type === 'whatsapp')
+        {
+            const adapterConfig = {
+                config: {
+                    baseUrl: process.env.WAHA_URL || 'http://localhost:3000',
+                    session: channel.name
+                },
+                tenantId: tenantId
+            };
+            await this.wahaAdapter.markMessagesAsRead(adapterConfig, conversation.externalId);
+        }
+
+        return { success: true };
     }
 }

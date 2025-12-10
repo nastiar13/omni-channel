@@ -35,4 +35,12 @@ export class ChannelRepository {
     async delete(id: string): Promise<void> {
         await this.model.findByIdAndDelete(id);
     }
+    async findActiveByPhoneNumber(phoneNumber: string, excludeId?: string): Promise<IChannel | null> {
+        const query: any = { phoneNumber, isActive: true };
+        if (excludeId)
+        {
+            query._id = { $ne: excludeId };
+        }
+        return this.model.findOne(query);
+    }
 }

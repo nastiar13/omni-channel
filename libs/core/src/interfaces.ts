@@ -70,4 +70,9 @@ export interface ChannelAdapter {
      * Validate the webhook signature.
      */
     validateSignature(payload: any, signature: string, secret: string): boolean;
+
+    /**
+     * Mark messages as read in the channel.
+     */
+    markMessagesAsRead(channelConfig: any, conversationId: string): Promise<any>;
 }

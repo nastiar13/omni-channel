@@ -72,6 +72,25 @@ export class ChannelsService {
                         phoneNumber = undefined;
                     }
 
+                    // Check for duplicate phone number
+                    if (isActive && phoneNumber)
+                    {
+                        const duplicate = await this.channelRepository.findActiveByPhoneNumber(phoneNumber, channel._id.toString());
+
+                        if (duplicate)
+                        {
+                            console.warn(`⚠️ Duplicate phone number detected! Channel ${channel.name} shares ${phoneNumber} with ${duplicate.name}. Stopping ${channel.name}...`);
+                            await this.stopChannel(channel.name);
+                            // Mark as stopped in DB immediately to prevent loop
+                            await this.channelRepository.update(channel._id.toString(), {
+                                isActive: false,
+                                status: 'STOPPED',
+                                phoneNumber: undefined // Clear phone number
+                            });
+                            continue; // Skip further updates for this channel
+                        }
+                    }
+
                     if (channel.isActive !== isActive || channel.status !== session.status || channel.phoneNumber !== phoneNumber)
                     {
                         await this.channelRepository.update(channel._id.toString(), {
@@ -98,7 +117,16 @@ export class ChannelsService {
         }
     }
 
-    async updateChannel(id: string, data: Partial<IChannel>) {
+    async updateChannel(id: string, data: any) {
+        // If name is being updated, check uniqueness
+        if (data.name)
+        {
+            const existing = await this.channelRepository.findByName(data.name);
+            if (existing && existing._id.toString() !== id)
+            {
+                throw new Error(`Channel name '${data.name}' is already taken.`);
+            }
+        }
         return this.channelRepository.update(id, data);
     }
 
@@ -155,15 +183,59 @@ export class ChannelsService {
     }
 
     async startChannel(name: string) {
+        const channel = await this.channelRepository.findByName(name);
+        if (!channel) throw new Error('Channel not found');
+
         try
         {
             await axios.post(`${this.wahaUrl}/api/sessions/${encodeURIComponent(name)}/start`, {}, {
                 headers: { 'X-Api-Key': this.wahaApiKey }
             });
+
+            // Poll for status and check duplicates
+            let attempts = 0;
+            while (attempts < 10)
+            { // Wait up to 10 seconds
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                attempts++;
+
+                try
+                {
+                    const sessionResponse = await axios.get(`${this.wahaUrl}/api/sessions/${encodeURIComponent(name)}`, {
+                        headers: { 'X-Api-Key': this.wahaApiKey }
+                    });
+
+                    if (sessionResponse.data.status === 'WORKING')
+                    {
+                        // Get Phone Number
+                        const meResponse = await axios.get(`${this.wahaUrl}/api/sessions/${encodeURIComponent(name)}/me`, {
+                            headers: { 'X-Api-Key': this.wahaApiKey }
+                        });
+                        const phoneNumber = meResponse.data.id?.user || meResponse.data.id;
+
+                        if (phoneNumber)
+                        {
+                            const duplicate = await this.channelRepository.findActiveByPhoneNumber(phoneNumber, channel._id.toString());
+                            if (duplicate)
+                            {
+                                await this.stopChannel(name);
+                                console.log(`Duplicate phone number detected! Shares ${phoneNumber} with ${duplicate.name}.`);
+
+                                throw new Error(`Duplicate phone number detected! Shares ${phoneNumber} with ${duplicate.name}.`);
+                            }
+                        }
+                        return; // Success
+                    }
+                } catch (e: any)
+                {
+                    // Ignore errors during polling (session might not be ready)
+                    throw new Error(e.message || 'Failed to start channel');
+                }
+            }
         } catch (error: any)
         {
             console.error('Failed to start channel', error.response?.data || error.message);
-            throw new Error('Failed to start channel');
+            throw new Error(error.message || 'Failed to start channel');
         }
     }
 

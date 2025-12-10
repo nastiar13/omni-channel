@@ -24,6 +24,10 @@ export class ConversationRepository {
         return this.model.findOne({ channelId, contactId });
     }
 
+    async findAllByContactId(contactId: string): Promise<IConversation[]> {
+        return this.model.find({ contactId });
+    }
+
     async findByTenantId(tenantId: string): Promise<IConversation[]> {
         return this.model.find({ tenantId }).sort({ lastMessageAt: -1 });
     }

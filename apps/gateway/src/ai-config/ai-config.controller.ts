@@ -24,8 +24,8 @@ router.post('/', authenticate, async (req: any, res) => {
     try
     {
         const tenantId = req.user.tenantId;
-        const { name, persona, knowledgeBase, apiKey, modelName } = req.body;
-        const config = await aiConfigService.create(tenantId, { name, persona, knowledgeBase, apiKey, modelName });
+        const { name, description, persona, knowledgeBase, apiKey, modelName } = req.body;
+        const config = await aiConfigService.create(tenantId, { name, description, persona, knowledgeBase, apiKey, modelName });
         res.json(config);
     } catch (error)
     {
@@ -38,8 +38,8 @@ router.post('/', authenticate, async (req: any, res) => {
 router.put('/:id', authenticate, async (req: any, res) => {
     try
     {
-        const { name, persona, knowledgeBase, apiKey, modelName } = req.body;
-        const config = await aiConfigService.update(req.params.id, { name, persona, knowledgeBase, apiKey, modelName });
+        const { name, description, persona, knowledgeBase, apiKey, modelName } = req.body;
+        const config = await aiConfigService.update(req.params.id, { name, description, persona, knowledgeBase, apiKey, modelName });
         res.json(config);
     } catch (error)
     {

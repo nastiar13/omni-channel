@@ -143,6 +143,8 @@ export class RouterService {
             // Fetch Channel to get assigned AI Model
             // Optimization: Cache this lookup or populate it earlier
             const channel = await this.channelRepo.findById(session.currentProcessingMessages[0].channelId);
+            console.log({ channel });
+
 
             if (!channel?.aiConfigId)
             {
@@ -196,12 +198,30 @@ export class RouterService {
                 if (tempMessage.channelType === 'whatsapp')
                 {
                     const config = {
-                        config: { baseUrl: process.env.WAHA_BASE_URL || 'http://localhost:3000' }, // Should be config from DB
+                        config: {
+                            baseUrl: channel.config?.baseUrl || process.env.WAHA_BASE_URL || 'http://localhost:3000',
+                            session: channel.name || 'default'
+                        },
                         tenantId: tempMessage.tenantId
                     };
 
                     // Send to user first
-                    await this.wahaAdapter.sendMessage(outgoingMessage, config, { signal });
+                    const response = await this.wahaAdapter.sendMessage(outgoingMessage, config, { signal });
+                    console.log(`WAHA Response for ${outgoingMessage.conversationId}:`, JSON.stringify(response));
+
+                    // Update externalId if available
+                    // Check for both key.id (Baileys/some versions) and id (standard WAHA)
+                    const realId = response?.key?.id || response?.id;
+
+                    if (realId)
+                    {
+                        console.log(`✅ Captured real externalId: ${realId}`);
+                        outgoingMessage.externalId = realId;
+                        outgoingMessage.rawPayload = response;
+                    } else
+                    {
+                        console.warn(`⚠️ Could not capture externalId from WAHA response. Using generated ID: ${outgoingMessage.externalId}`);
+                    }
 
                     // Save to DB
                     await this.inboxService.saveOutgoingMessage(outgoingMessage);

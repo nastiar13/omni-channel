@@ -19,11 +19,11 @@ export class AIConfigService {
         return this.aiConfigRepo.findById(id);
     }
 
-    async create(tenantId: string, data: { name: string; persona: string; knowledgeBase: string; apiKey?: string; modelName?: string }) {
+    async create(tenantId: string, data: { name: string; description?: string; persona: string; knowledgeBase: string; apiKey?: string; modelName?: string }) {
         return this.aiConfigRepo.create(tenantId, data);
     }
 
-    async update(id: string, data: { name?: string; persona?: string; knowledgeBase?: string; apiKey?: string; modelName?: string }) {
+    async update(id: string, data: { name?: string; description?: string; persona?: string; knowledgeBase?: string; apiKey?: string; modelName?: string }) {
         return this.aiConfigRepo.update(id, data);
     }
 

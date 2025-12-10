@@ -173,12 +173,12 @@ export class WahaAdapter implements ChannelAdapter {
             await this.startPresence(wahaUrl, session);
 
             // Initial delay
-            await this.delay(this.rand(1000, 4000), signal);
+            await this.delay(this.rand(1000, 2000), signal);
 
             // Read messages
             await this.readMessages(wahaUrl, session, chatId);
 
-            const initialDelay = this.rand(2000, 5000);
+            const initialDelay = this.rand(800, 1500);
             await this.delay(initialDelay, signal);
 
             // Split message into chunks
@@ -190,20 +190,20 @@ export class WahaAdapter implements ChannelAdapter {
                 const text = chunks[i];
                 let remaining = text.length;
 
+                // Start typing
+                await this.setTyping(wahaUrl, session, chatId, true);
+
                 while (remaining > 0)
                 {
                     if (signal?.aborted) throw new Error("Aborted");
 
                     // Longer thinking time for first chunk, shorter for subsequent
-                    const thinkTime = i === 0 ? this.rand(500, 1500) : this.rand(200, 800);
+                    const thinkTime = i === 0 ? this.rand(800, 1200) : this.rand(400, 800);
                     await this.delay(thinkTime, signal);
 
-                    // Start typing
-                    await this.setTyping(wahaUrl, session, chatId, true);
-
                     // Typing simulation
-                    const chunkLen = this.rand(40, 100);
-                    const typingTime = chunkLen * this.rand(50, 110);
+                    const chunkLen = this.rand(30, 60);
+                    const typingTime = chunkLen * this.rand(50, 80);
 
                     try
                     {
@@ -214,20 +214,20 @@ export class WahaAdapter implements ChannelAdapter {
                         throw e;
                     }
 
-                    // Stop typing
-                    await this.setTyping(wahaUrl, session, chatId, false);
-
                     remaining -= chunkLen;
 
                     // Pause before next typing burst within same message
                     if (remaining > 0)
                     {
-                        await this.delay(this.rand(600, 1800), signal);
+                        await this.delay(this.rand(500, 1500), signal);
                     }
                 }
 
+                // Stop typing
+                await this.setTyping(wahaUrl, session, chatId, false);
+
                 // Final pause before send
-                await this.delay(this.rand(300, 1200), signal);
+                await this.delay(this.rand(400, 800), signal);
 
                 if (signal?.aborted) throw new Error("Aborted");
 
@@ -248,7 +248,7 @@ export class WahaAdapter implements ChannelAdapter {
                 // Pause between messages (chunks)
                 if (i < chunks.length - 1)
                 {
-                    await this.delay(this.rand(1000, 3000), signal);
+                    await this.delay(this.rand(1000, 2500), signal);
                 }
             }
 
@@ -273,8 +273,14 @@ export class WahaAdapter implements ChannelAdapter {
     private async setPresence(baseUrl: string, session: string, status: 'online' | 'offline') {
         try
         {
+            console.log({ session, status });
+
             await axios.post(`${baseUrl}/api/${session}/presence`, { presence: status }, { headers: WAHA_HEADERS });
-        } catch (e) { console.error("Error setting presence", e); }
+        } catch (e)
+        {
+            // console.error("Error setting presence", e);
+            console.log("Error setting presence");
+        }
     }
 
     private async setTyping(baseUrl: string, session: string, chatId: string, typing: boolean) {
@@ -357,6 +363,21 @@ export class WahaAdapter implements ChannelAdapter {
         {
             console.error("❌ Error sending instant WA message:", e.response?.data || e);
             throw e;
+        }
+    }
+
+    async markMessagesAsRead(channelConfig: any, conversationId: string): Promise<any> {
+        const wahaUrl = channelConfig.config.baseUrl;
+        const session = channelConfig.config.session || 'default';
+
+        try
+        {
+            await this.readMessages(wahaUrl, session, conversationId);
+            return { success: true };
+        } catch (e: any)
+        {
+            console.error("Error marking messages as read:", e);
+            return { success: false, error: e.message };
         }
     }
 }

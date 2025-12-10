@@ -41,8 +41,11 @@ export class AIService {
                 ROLE:
                 ${config.persona}
 
-                KNOWLEDGE BASE:
+                KNOWLEDGE BASE: 
                 ${config.knowledgeBase}
+
+                INSTRUCTIONS:
+                If your response is long or contains multiple distinct thoughts, separate them with the tag [SPLIT]. This helps send the message in multiple bubbles.
 
                 Now, reply to the new message using this persona.
                 `;

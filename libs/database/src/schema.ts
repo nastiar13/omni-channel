@@ -162,6 +162,7 @@ export const MessageModel = mongoose.model<IMessage>('Message', MessageSchema);
 export interface IAIConfig extends Document {
     tenantId: mongoose.Types.ObjectId;
     name: string; // Model Name (e.g., "Sales Bot")
+    description?: string;
     persona: string;
     knowledgeBase: string; // JSON string or text
     apiKey?: string; // Optional override
@@ -173,6 +174,7 @@ export interface IAIConfig extends Document {
 const AIConfigSchema = new Schema({
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true }, // Removed unique: true
     name: { type: String, required: true },
+    description: { type: String, default: '' },
     persona: { type: String, required: true },
     knowledgeBase: { type: String, default: '' },
     apiKey: { type: String },

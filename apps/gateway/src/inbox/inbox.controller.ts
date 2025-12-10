@@ -44,4 +44,16 @@ router.post('/conversations/:id/messages', async (req: AuthenticatedRequest, res
     }
 });
 
+router.post('/conversations/:id/read', async (req: AuthenticatedRequest, res: Response) => {
+    try
+    {
+        const tenantId = req.user.tenantId;
+        await inboxService.markAsRead(req.params.id, tenantId);
+        res.json({ success: true });
+    } catch (error: any)
+    {
+        res.status(500).json({ message: error.message });
+    }
+});
+
 export const inboxRoutes = router;
