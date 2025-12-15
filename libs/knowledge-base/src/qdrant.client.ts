@@ -43,17 +43,16 @@ export class QdrantService {
         });
     }
 
-    async search(vector: number[], limit: number = 5) {
+    async search(vector: number[], limit: number = 5, filter?: any) {
         return this.client.search(this.collectionName, {
             vector,
             limit,
             with_payload: true,
+            filter
         });
     }
 
-    async deletePoints(filter: any) {
-        return this.client.delete(this.collectionName, {
-            filter
-        });
+    async deletePoints(params: any) {
+        return this.client.delete(this.collectionName, params);
     }
 }

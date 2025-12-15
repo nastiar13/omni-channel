@@ -18,8 +18,11 @@ export class KnowledgeBaseService {
         {
             const result = await this.embeddingModel.embedContent(text);
             const vector = result.embedding.values;
+            const { v4: uuidv4 } = require('uuid');
+            const id = uuidv4();
 
             await this.qdrant.upsertPoints([{
+                id,
                 vector,
                 payload: {
                     content: text,
@@ -27,11 +30,25 @@ export class KnowledgeBaseService {
                     createdAt: new Date().toISOString()
                 }
             }]);
-            return true;
+            return id;
 
         } catch (error)
         {
             console.error("Error adding document to knowledge base:", error);
+            return null;
+        }
+    }
+
+    async deletePoint(pointId: string) {
+        try
+        {
+            await this.qdrant.deletePoints({
+                points: [pointId]
+            });
+            return true;
+        } catch (error)
+        {
+            console.error("Error deleting point:", error);
             return false;
         }
     }
@@ -53,13 +70,31 @@ export class KnowledgeBaseService {
         }
     }
 
-    async retrieveContext(query: string, limit: number = 3): Promise<string[]> {
+    async retrieveContext(query: string, limit: number = 3, sourceIds?: string[]): Promise<string[]> {
         try
         {
             const result = await this.embeddingModel.embedContent(query);
             const vector = result.embedding.values;
 
-            const searchResult = await this.qdrant.search(vector, limit);
+            let filter: any = undefined;
+
+            if (sourceIds && sourceIds.length > 0)
+            {
+                // Construct Qdrant filter for multiple sourceIds
+                // Using 'should' clause (OR logic) to match any of the provided IDs
+                filter = {
+                    must: [
+                        {
+                            key: "sourceId",
+                            match: {
+                                any: sourceIds
+                            }
+                        }
+                    ]
+                };
+            }
+
+            const searchResult = await this.qdrant.search(vector, limit, filter);
 
             return searchResult.map((item: any) => item.payload?.content).filter((c: any) => !!c);
         } catch (error)

@@ -44,11 +44,15 @@ export class AIService {
             let contextString = "";
             try
             {
-                const relevantContext = await this.knowledgeBaseService.retrieveContext(userMessage);
+                // Convert ObjectId array to string array if present
+                const sourceIds = config?.knowledgeSources?.map((id: any) => id.toString()) || [];
+
+                const relevantContext = await this.knowledgeBaseService.retrieveContext(userMessage, 3, sourceIds);
                 contextString = relevantContext.join('\n\n');
                 console.log({
                     relevantContext,
-                    contextString
+                    contextString,
+                    usedSources: sourceIds
                 });
 
             } catch (err)
@@ -107,6 +111,13 @@ export class AIService {
                     // Start with simple generateContent context window approach:
 
                     const contents = [
+                        {
+                            role: 'user', parts: [{
+                                text: `You are a helpful, fluent, polished assistant with a style similar 
+                            to Gemini 2.5 Flash. Write clearly, concisely, and intelligently.
+                            Use structured formatting, avoid rambling, and sound human.` }]
+                        },
+                        { role: 'user', parts: [{ text: systemPrompt }] },
                         ...history.map(h => ({
                             role: h.role,
                             parts: h.parts
@@ -114,19 +125,20 @@ export class AIService {
                         { role: 'user', parts: [{ text: userMessage }] }
                     ];
 
-                    const pager = await this.googleGenAI.models.list();
-
-                    for await (const model of pager)
-                    {
-                        console.log(model.name, model.supportedActions);
-                    }
-
 
                     const response = await this.googleGenAI.models.generateContent({
                         model: modelName,
                         contents: contents,
                         config: {
-                            temperature: 0.5,
+                            temperature: 0.7,
+                            topP: 0.9,
+                            topK: 40,
+                            maxOutputTokens: 2048,
+                            // systemInstruction: `
+                            // You are a helpful, fluent, polished assistant with a style similar 
+                            // to Gemini 2.5 Flash. Write clearly, concisely, and intelligently.
+                            // Use structured formatting, avoid rambling, and sound human.
+                            // `
                         }
                     });
 

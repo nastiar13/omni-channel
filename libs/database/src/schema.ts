@@ -165,6 +165,7 @@ export interface IAIConfig extends Document {
     description?: string;
     persona: string;
     knowledgeBase: string; // JSON string or text
+    knowledgeSources: mongoose.Types.ObjectId[]; // Linked Knowledge Sources
     apiKey?: string; // Optional override
     modelName: string; // e.g. "gemini-2.0-flash"
     createdAt: Date;
@@ -177,6 +178,7 @@ const AIConfigSchema = new Schema({
     description: { type: String, default: '' },
     persona: { type: String, required: true },
     knowledgeBase: { type: String, default: '' },
+    knowledgeSources: [{ type: Schema.Types.ObjectId, ref: 'KnowledgeSource' }],
     apiKey: { type: String },
     modelName: { type: String, default: 'gemini-2.0-flash' },
     createdAt: { type: Date, default: Date.now },
